@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111b21" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="سيرفر MCP" />
+  <title>دردشة سيرفر MCP</title>
+  <style>
+    :root {
+      --bg: #0b141a;
+      --panel: #111b21;
+      --header: #202c33;
+      --in-bubble: #202c33;
+      --out-bubble: #005c4b;
+      --accent: #00a884;
+      --accent-hover: #06cf9c;
+      --text: #e9edef;
+      --muted: #8696a0;
+      --border: #2a3942;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: flex; flex-direction: column; height: 100dvh; max-width: 720px;
+      margin: 0 auto; background: var(--bg);
+      border-left: 1px solid #1f2c33; border-right: 1px solid #1f2c33;
+    }
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; background: var(--header); border-bottom: 1px solid var(--border);
+      z-index: 10;
+    }
+    .header-info { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: linear-gradient(135deg, #00a884, #005c4b);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 16px; color: #fff; position: relative;
+    }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%; background: #25d366;
+      border: 2px solid var(--header); position: absolute; bottom: 0; left: 0;
+    }
+    .title { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .sub { font-size: 12px; color: #25d366; }
+    .header-actions { display: flex; gap: 6px; }
+    .icon-btn {
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 10px; padding: 6px 10px; font-size: 12px; cursor: pointer;
+    }
+    .icon-btn:hover { color: var(--text); border-color: var(--accent); }
+    .messages {
+      flex: 1; overflow-y: auto; padding: 14px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+      background-image: radial-gradient(rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .msg {
+      max-width: 86%; padding: 8px 12px 6px; border-radius: 12px;
+      font-size: 14px; line-height: 1.55; word-wrap: break-word; position: relative;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+    }
+    .msg.out {
+      align-self: flex-start; background: var(--out-bubble);
+      border-top-right-radius: 3px;
+    }
+    .msg.in {
+      align-self: flex-end; background: var(--in-bubble);
+      border-top-left-radius: 3px;
+    }
+    .msg pre {
+      background: rgba(0,0,0,0.3); padding: 8px; border-radius: 8px;
+      overflow-x: auto; direction: ltr; text-align: left; font-size: 12px;
+      margin: 6px 0 2px; color: #a7f3d0; white-space: pre-wrap; word-break: break-word;
+    }
+    .meta {
+      display: flex; justify-content: flex-end; align-items: center; gap: 4px;
+      font-size: 10px; color: rgba(233,237,239,0.65); margin-top: 4px;
+    }
+    .ticks { color: #53bdeb; font-weight: 700; }
+    .quick-bar {
+      display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px 4px;
+      background: var(--panel); border-top: 1px solid var(--border);
+      scrollbar-width: none;
+    }
+    .quick-bar::-webkit-scrollbar { display: none; }
+    .chip {
+      flex: 0 0 auto; background: var(--header); color: var(--text);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 6px 12px; font-size: 12px; cursor: pointer; white-space: nowrap;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent-hover); }
+    .composer {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+      background: var(--panel);
+    }
+    .composer input {
+      flex: 1; background: #2a3942; color: var(--text); border: none;
+      border-radius: 22px; padding: 11px 16px; font-size: 14px; outline: none;
+    }
+    .composer input::placeholder { color: var(--muted); }
+    .send-btn {
+      width: 42px; height: 42px; border-radius: 50%; border: none;
+      background: var(--accent); color: #0b141a; font-size: 18px; font-weight: 800;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .send-btn:active { transform: scale(0.95); }
+    .inline-btn {
+      display: inline-block; margin-top: 6px; background: var(--accent); color: #0b141a;
+      border: none; border-radius: 8px; padding: 5px 10px; font-size: 12px;
+      font-weight: 700; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="header-info">
+        <div class="avatar">M<span class="dot"></span></div>
+        <div>
+          <div class="title">مساعد سيرفر MCP</div>
+          <div class="sub" id="statusText">متصل الآن • 24/7</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" onclick="sendText('مساعدة')">الأوامر</button>
+        <button class="icon-btn" onclick="clearChat()">مسح</button>
+      </div>
+    </div>
+
+    <div class="messages" id="messages"></div>
+
+    <div class="quick-bar">
+      <button class="chip" onclick="sendText('حالة')">⚡ حالة السيرفر</button>
+      <button class="chip" onclick="sendText('عرض')">📋 المحفوظات</button>
+      <button class="chip" onclick="prefill('احفظ ')">➕ حفظ ملاحظة</button>
+      <button class="chip" onclick="prefill('ابحث ')">🔍 بحث</button>
+      <button class="chip" onclick="sendText('جيتهب')">🐙 GitHub</button>
+      <button class="chip" onclick="sendText('uuid')">🔑 UUID</button>
+      <button class="chip" onclick="sendText('وقت')">🕒 الوقت</button>
+      <button class="chip" onclick="prefill('شفر ')">🔐 تشفير</button>
+    </div>
+
+    <form class="composer" onsubmit="handleSubmit(event)">
+      <input id="input" type="text" placeholder="اكتب رسالتك أو أمرك للسيرفر..." autocomplete="off" />
+      <button class="send-btn" type="submit" aria-label="إرسال">➤</button>
+    </form>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "mcp_chat_history_v1";
+    const messagesEl = document.getElementById("messages");
+    const inputEl = document.getElementById("input");
+    const statusText = document.getElementById("statusText");
+    let history = [];
+
+    function nowTime() {
+      return new Date().toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function escapeHtml(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderAll() {
+      messagesEl.innerHTML = "";
+      history.forEach((m) => appendBubble(m.role, m.html, m.time, false));
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function appendBubble(role, html, time = nowTime(), save = true) {
+      const div = document.createElement("div");
+      div.className = "msg " + (role === "out" ? "out" : "in");
+      div.innerHTML =
+        `<div>${html}</div>` +
+        `<div class="meta"><span>${time}</span>${role === "out" ? '<span class="ticks">✓✓</span>' : ""}</div>`;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      if (save) {
+        history.push({ role, html, time });
+        if (history.length > 60) history = history.slice(-60);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(history)); } catch (_) {}
+      }
+      return div;
+    }
+
+    async function callTool(name, args = {}) {
+      const res = await fetch("/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: Date.now(),
+          method: "tools/call",
+          params: { name, arguments: args }
+        })
+      });
+      const data = await res.json();
+      const raw = data?.result?.content?.[0]?.text ?? JSON.stringify(data);
+      try { return JSON.parse(raw); } catch (_) { return raw; }
+    }
+
+    function prefill(prefix) {
+      inputEl.value = prefix;
+      inputEl.focus();
+    }
+
+    function clearChat() {
+      history = [];
+      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+      messagesEl.innerHTML = "";
+      welcome();
+    }
+
+    function welcome() {
+      appendBubble("in",
+        "أهلاً بك! أنا متصل مباشرة بسيرفرك <b>24/7</b>.<br>" +
+        "جرّب الأزرار السريعة بالأسفل أو اكتب:<br>" +
+        "• <b>حالة</b> — فحص السيرفر<br>" +
+        "• <b>عرض</b> — عرض المحفوظات<br>" +
+        "• <b>احفظ العنوان : التفاصيل</b> — حفظ ملاحظة<br>" +
+        "• <b>ابحث كلمة</b> — البحث في المحفوظات<br>" +
+        "• <b>احذف رقم</b> — حذف عنصر<br>" +
+        "• الصق أي رابط <b>https://...</b> لفحصه فوراً"
+      );
+    }
+
+    async function saveQuickNote(text) {
+      const title = text.slice(0, 40);
+      const res = await callTool("add_item", { title, content: text });
+      appendBubble("in", `✅ تم الحفظ بنجاح (رقم <b>#${res.id}</b>):<br>${escapeHtml(res.title)}`);
+    }
+
+    async function processCommand(text) {
+      const t = text.trim();
+      const lower = t.toLowerCase();
+
+      if (lower === "مساعدة" || lower === "help" || lower === "اوامر" || lower === "أوامر") {
+        return (
+          "<b>الأوامر السريعة:</b><br>" +
+          "• <b>حالة</b> — حالة السيرفر ووقت التشغيل<br>" +
+          "• <b>عرض</b> — قائمة كل المحفوظات<br>" +
+          "• <b>احفظ عنوان : محتوى</b> — إضافة ملاحظة<br>" +
+          "• <b>ابحث كلمة</b> — البحث في السيرفر<br>" +
+          "• <b>احذف رقم</b> — حذف ملاحظة بالرقم<br>" +
+          "• <b>جيتهب</b> أو <b>github owner/repo</b> — فحص مستودع<br>" +
+          "• <b>شفر نص</b> / <b>فك نص</b> — Base64<br>" +
+          "• <b>uuid</b> / <b>وقت</b> / <b>كلمات نص</b><br>" +
+          "• أو أرسل أي رابط <b>https://</b> لفحصه مباشرة"
+        );
+      }
+
+      if (lower === "حالة" || lower === "الحالة" || lower === "status") {
+        const s = await callTool("get_server_status");
+        const mins = Math.floor((s.uptime_seconds || 0) / 60);
+        return (
+          `🟢 <b>السيرفر متصل (${escapeHtml(s.status)})</b><br>` +
+          `• الإصدار: <b>${escapeHtml(s.version)}</b><br>` +
+          `• وقت التشغيل: <b>${mins} دقيقة</b><br>` +
+          `• الأدوات: <b>${s.tools_count}</b> | المحفوظات: <b>${s.items_count}</b><br>` +
+          `• المستودع: <code>${escapeHtml(s.github_repo)}</code>`
+        );
+      }
+
+      if (lower === "عرض" || lower === "المحفوظات" || lower === "قائمة" || lower === "items") {
+        const res = await callTool("list_items");
+        const list = res.items || [];
+        if (!list.length) return "لا توجد عناصر محفوظة حالياً.";
+        return "<b>📋 المحفوظات على السيرفر:</b><br>" + list.map((it) =>
+          `• <b>#${it.id}</b> — ${escapeHtml(it.title)}<br><span style="color:#8696a0;font-size:12px">${escapeHtml(String(it.content || "").slice(0, 120))}</span>`
+        ).join("<br>");
+      }
+
+      if (t.startsWith("احفظ ") || t.startsWith("حفظ ") || lower.startsWith("add ")) {
+        const body = t.replace(/^(احفظ|حفظ|add)\s+/i, "").trim();
+        let title = body, content = body;
+        if (body.includes(":")) {
+          const idx = body.indexOf(":");
+          title = body.slice(0, idx).trim();
+          content = body.slice(idx + 1).trim();
+        }
+        const res = await callTool("add_item", { title, content });
+        return `✅ تم الحفظ برقم <b>#${res.id}</b>:<br><b>${escapeHtml(res.title)}</b><br>${escapeHtml(res.content)}`;
+      }
+
+      if (t.startsWith("احذف ") || t.startsWith("حذف ") || lower.startsWith("del ")) {
+        const num = parseInt(t.replace(/^(احذف|حذف|del)\s+#?/i, "").trim(), 10);
+        if (isNaN(num)) return "أرسل الرقم بشكل صحيح، مثل: <b>احذف 2</b>";
+        const res = await callTool("delete_item", { item_id: num });
+        return res.deleted ? `🗑️ تم حذف العنصر <b>#${num}</b> بنجاح.` : `لم أجد عنصراً برقم <b>#${num}</b>.`;
+      }
+
+      if (t.startsWith("ابحث ") || t.startsWith("بحث ") || lower.startsWith("search ")) {
+        const q = t.replace(/^(ابحث|بحث|search)\s+/i, "").trim();
+        const res = await callTool("search", { query: q });
+        const list = res.results || [];
+        if (!list.length) return `لا توجد نتائج للبحث عن: <b>${escapeHtml(q)}</b>`;
+        return `<b>🔍 نتائج البحث (${list.length}):</b><br>` + list.map((r) => `• <b>#${r.id}</b> — ${escapeHtml(r.title)}`).join("<br>");
+      }
+
+      if (lower === "جيتهب" || lower === "github" || lower.startsWith("github ") || t.startsWith("جيتهب ")) {
+        const arg = t.replace(/^(جيتهب|github)\s*/i, "").trim();
+        const params = {};
+        if (arg.includes("/")) {
+          const [owner, repo] = arg.split("/");
+          params.owner = owner.trim();
+          params.repo = repo.trim();
+        }
+        const res = await callTool("github_repo_info", params);
+        const d = res.data || {};
+        return (
+          `🐙 <b>${escapeHtml(d.full_name || (res.owner + "/" + res.repo))}</b><br>` +
+          `• اللغة: <b>${escapeHtml(d.language || "—")}</b> | النجوم: <b>${d.stargazers_count ?? 0}</b><br>` +
+          `• آخر تحديث: <code>${escapeHtml(d.pushed_at || "")}</code>`
+        );
+      }
+
+      if (lower === "uuid") {
+        const res = await callTool("text_utility", { action: "uuid" });
+        return `🔑 <b>UUID جديد:</b><pre>${escapeHtml(res.result || JSON.stringify(res))}</pre>`;
+      }
+
+      if (lower === "وقت" || lower === "الوقت" || lower === "timestamp") {
+        const res = await callTool("text_utility", { action: "timestamp" });
+        return `🕒 <b>الوقت الحالي على السيرفر:</b><pre>${escapeHtml(res.result || JSON.stringify(res))}</pre>`;
+      }
+
+      if (t.startsWith("شفر ")) {
+        const res = await callTool("text_utility", { action: "base64_encode", text: t.slice(4) });
+        return `🔐 <b>Base64:</b><pre>${escapeHtml(res.result || JSON.stringify(res))}</pre>`;
+      }
+
+      if (t.startsWith("فك ")) {
+        const res = await callTool("text_utility", { action: "base64_decode", text: t.slice(3) });
+        return `🔓 <b>النص الأصلي:</b><pre>${escapeHtml(res.result || JSON.stringify(res))}</pre>`;
+      }
+
+      if (t.startsWith("كلمات ")) {
+        const res = await callTool("text_utility", { action: "word_count", text: t.slice(6) });
+        return `📝 <b>إحصاء النص:</b><pre>${escapeHtml(JSON.stringify(res, null, 2))}</pre>`;
+      }
+
+      const urlMatch = t.match(/https?:\/\/\S+/i);
+      if (urlMatch) {
+        const res = await callTool("http_get", { url: urlMatch[0] });
+        const preview = typeof res.body === "string" ? res.body.slice(0, 700) : JSON.stringify(res, null, 2).slice(0, 700);
+        return `🌐 <b>استجابة الرابط (${res.status || "OK"}):</b><pre>${escapeHtml(preview)}</pre>`;
+      }
+
+      if ((t.startsWith("{") && t.endsWith("}")) || (t.startsWith("[") && t.endsWith("]"))) {
+        const res = await callTool("text_utility", { action: "json_format", text: t });
+        return `🧩 <b>JSON منسّق:</b><pre>${escapeHtml(res.result || JSON.stringify(res, null, 2))}</pre>`;
+      }
+
+      const safeArg = encodeURIComponent(t);
+      const searchRes = await callTool("search", { query: t });
+      const hits = searchRes.results || [];
+      let reply = hits.length
+        ? `🔍 وجدت <b>${hits.length}</b> نتيجة مطابقة:<br>` + hits.map((r) => `• <b>#${r.id}</b> — ${escapeHtml(r.title)}`).join("<br>")
+        : `استلمت رسالتك: «${escapeHtml(t)}».`;
+      reply += `<br><button class="inline-btn" onclick="saveQuickNote(decodeURIComponent('${safeArg}'))">💾 احفظها كملاحظة على السيرفر</button>`;
+      return reply;
+    }
+
+    async function sendText(text) {
+      const clean = String(text || "").trim();
+      if (!clean) return;
+      appendBubble("out", escapeHtml(clean));
+      statusText.textContent = "يكتب الآن...";
+      try {
+        const replyHtml = await processCommand(clean);
+        appendBubble("in", replyHtml);
+      } catch (e) {
+        appendBubble("in", "⚠️ تعذر الاتصال بالسيرفر: " + escapeHtml(e.message));
+      } finally {
+        statusText.textContent = "متصل الآن • 24/7";
+      }
+    }
+
+    function handleSubmit(e) {
+      e.preventDefault();
+      const val = inputEl.value;
+      inputEl.value = "";
+      sendText(val);
+    }
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      if (Array.isArray(saved) && saved.length) {
+        history = saved;
+        renderAll();
+      } else {
+        welcome();
+      }
+    } catch (_) {
+      welcome();
+    }
+  </script>
+</body>
+</html>
