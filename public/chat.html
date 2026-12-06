@@ -16,7 +16,6 @@
       --in-bubble: #202c33;
       --out-bubble: #005c4b;
       --accent: #00a884;
-      --accent-2: #38bdf8;
       --text: #e9edef;
       --muted: #8696a0;
       --border: #2a3942;
@@ -115,7 +114,7 @@
     .chip:hover { border-color: var(--accent); color: #5eead4; }
     .composer {
       display: flex; align-items: flex-end; gap: 7px;
-      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+      padding: 8px 10px calc(54px + env(safe-area-inset-bottom));
       background: var(--panel);
     }
     .composer textarea {
@@ -143,7 +142,7 @@
         <div class="avatar">AI<span class="dot"></span></div>
         <div>
           <div class="title">مساعدي AI المتكامل</div>
-          <div class="sub" id="statusText">ذكاء اصطناعي + أدوات السيرفر • متصل</div>
+          <div class="sub" id="statusText">جاري الاتصال بالمحرك...</div>
         </div>
       </div>
       <div class="header-actions">
@@ -171,8 +170,8 @@
   </div>
 
   <script>
-    const UI_KEY = "ai_mcp_ui_v2";
-    const CTX_KEY = "ai_mcp_ctx_v2";
+    const UI_KEY = "ai_mcp_ui_v3";
+    const CTX_KEY = "ai_mcp_ctx_v3";
     const SYSTEM_PROMPT =
       "أنت مساعد ذكاء اصطناعي متكامل وذكي جداً تتحدث العربية بطلاقة ووضوح واختصار مفيد. " +
       "تساعد في كل شيء: الإجابات العامة، البرمجة، الكتابة، الترجمة، التخطيط، وحل المشكلات. " +
@@ -188,6 +187,8 @@
     let aiContext = [];
     let busy = false;
     let recognition = null;
+    let engineLabel = "ذكاء اصطناعي + أدوات السيرفر • متصل";
+    let lastFreeTs = 0;
 
     function nowTime() {
       return new Date().toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" });
@@ -233,7 +234,7 @@
       const div = document.createElement("div");
       div.className = "msg " + (role === "out" ? "out" : "in");
       div.innerHTML =
-        `<div>${html}</div>` +
+        `<div class="body">${html}</div>` +
         `<div class="meta"><span>${time}</span>${role === "out" ? '<span class="ticks">✓✓</span>' : ""}</div>`;
       messagesEl.appendChild(div);
       messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -248,6 +249,24 @@
     function saveContext() {
       if (aiContext.length > 16) aiContext = aiContext.slice(-16);
       try { localStorage.setItem(CTX_KEY, JSON.stringify(aiContext)); } catch (_) {}
+    }
+
+    function sleepCountdown(seconds, tempBubble) {
+      return new Promise((resolve) => {
+        let left = Math.max(1, Math.ceil(seconds));
+        const bodyEl = tempBubble.querySelector(".body");
+        const tick = () => {
+          statusText.textContent = `⏳ انتظار ${left} ثانية ثم يُرسل تلقائياً...`;
+          bodyEl.innerHTML = `⏳ الخدمة المجانية تتيح رداً كل 45 ثانية — سأرسل رسالتك تلقائياً خلال <b>${left} ثانية</b>...`;
+          if (left <= 0) {
+            resolve();
+            return;
+          }
+          left--;
+          setTimeout(tick, 1000);
+        };
+        tick();
+      });
     }
 
     async function callTool(name, args = {}) {
@@ -266,21 +285,58 @@
       try { return JSON.parse(raw); } catch (_) { return raw; }
     }
 
-    async function askAI(userText) {
-      aiContext.push({ role: "user", content: userText });
-      saveContext();
-      const res = await fetch("https://text.pollinations.ai/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "openai",
-          private: true,
-          messages: [{ role: "system", content: SYSTEM_PROMPT }, ...aiContext]
-        })
-      });
-      if (!res.ok) throw new Error("خطأ من خدمة الذكاء الاصطناعي (" + res.status + ")");
-      const reply = (await res.text()).trim();
-      aiContext.push({ role: "assistant", content: reply });
+    async function askPollinations(messages, tempBubble) {
+      const elapsed = (Date.now() - lastFreeTs) / 1000;
+      if (lastFreeTs > 0 && elapsed < 46) {
+        await sleepCountdown(46 - elapsed, tempBubble);
+      }
+      for (let attempt = 0; attempt < 2; attempt++) {
+        statusText.textContent = "يفكّر ويكتب الآن...";
+        tempBubble.querySelector(".body").innerHTML = "جاري التفكير...";
+        const res = await fetch("https://text.pollinations.ai/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "openai",
+            private: true,
+            messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages]
+          })
+        });
+        const text = await res.text();
+        if (res.ok) {
+          lastFreeTs = Date.now();
+          return text.trim();
+        }
+        if (res.status === 402 || res.status === 429) {
+          const m = text.match(/(\d+)\s*seconds?/i);
+          const waitSec = m ? parseInt(m[1], 10) + 2 : 46;
+          await sleepCountdown(waitSec, tempBubble);
+          continue;
+        }
+        throw new Error("تعذر الاتصال بالخدمة المجانية (" + res.status + ")");
+      }
+      throw new Error("انتهى وقت الانتظار، جرّب الإرسال مجدداً.");
+    }
+
+    async function askAI(userText, tempBubble) {
+      const draftCtx = [...aiContext, { role: "user", content: userText }];
+      try {
+        const srv = await fetch("/ai", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ system: SYSTEM_PROMPT, messages: draftCtx })
+        });
+        const data = await srv.json();
+        if (data && data.ok && data.reply) {
+          engineLabel = `متصل عبر ${data.provider} السريع • بلا انتظار`;
+          aiContext = [...draftCtx, { role: "assistant", content: data.reply }];
+          saveContext();
+          return formatMarkdown(data.reply);
+        }
+      } catch (_) {}
+
+      const reply = await askPollinations(draftCtx, tempBubble);
+      aiContext = [...draftCtx, { role: "assistant", content: reply }];
       saveContext();
       return formatMarkdown(reply);
     }
@@ -290,10 +346,10 @@
 
       if (lower === "مساعدة" || lower === "help") {
         return (
-          "<b>يمكنك التكلم معي كأي AI عادي في أي موضوع، بالإضافة إلى:</b><br>" +
+          "<b>تكلّم معي بحرية كأي AI، بالإضافة إلى أوامر سيرفرك:</b><br>" +
           "• <b>ارسم [وصف]</b> — توليد صور بالذكاء الاصطناعي 🎨<br>" +
-          "• <b>حالة</b> — فحص حالة سيرفرك<br>" +
-          "• <b>عرض</b> — عرض المحفوظات على السيرفر<br>" +
+          "• <b>حالة</b> — فحص حالة السيرفر<br>" +
+          "• <b>عرض</b> — عرض المحفوظات<br>" +
           "• <b>احفظ عنوان : تفاصيل</b> — حفظ ملاحظة<br>" +
           "• <b>ابحث كلمة</b> / <b>احذف رقم</b><br>" +
           "• <b>جيتهب</b> أو <b>افحص https://...</b><br>" +
@@ -401,16 +457,19 @@
       sendBtn.disabled = true;
       appendBubble("out", escapeHtml(clean).replace(/\n/g, "<br>"));
       statusText.textContent = "يفكّر ويكتب الآن...";
+      const tempBubble = appendBubble("in", "جاري التفكير...", nowTime(), false);
       try {
         const serverReply = await tryServerCommand(clean);
-        const finalHtml = serverReply !== null ? serverReply : await askAI(clean);
+        const finalHtml = serverReply !== null ? serverReply : await askAI(clean, tempBubble);
+        tempBubble.remove();
         appendBubble("in", finalHtml);
       } catch (e) {
-        appendBubble("in", "⚠️ حدث خطأ مؤقت: " + escapeHtml(e.message));
+        tempBubble.remove();
+        appendBubble("in", "⚠️ " + escapeHtml(e.message));
       } finally {
         busy = false;
         sendBtn.disabled = false;
-        statusText.textContent = "ذكاء اصطناعي + أدوات السيرفر • متصل";
+        statusText.textContent = engineLabel;
       }
     }
 
@@ -433,7 +492,7 @@
     function welcome() {
       appendBubble("in",
         "أهلاً بك! أنا <b>مساعدك الذكي المتكامل</b> على سيرفرك.<br>" +
-        "اسألني أي سؤال بحرية، اطلب مني برمجة أو كتابة أو ترجمة، أو اكتب <b>ارسم ...</b> لتوليد صورة، كما يمكنك استخدام أوامر سيرفرك مباشرة!"
+        "اسألني أي سؤال بحرية، اطلب كوداً أو ترجمة، أو اكتب <b>ارسم ...</b> لتوليد صورة!"
       );
     }
 
@@ -467,7 +526,7 @@
       };
       recognition.onend = () => {
         micBtn.classList.remove("recording");
-        statusText.textContent = "ذكاء اصطناعي + أدوات السيرفر • متصل";
+        statusText.textContent = engineLabel;
         recognition = null;
       };
       recognition.onerror = () => {
@@ -487,6 +546,18 @@
         handleSubmit(e);
       }
     });
+
+    fetch("/ai")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.groq_configured) engineLabel = "متصل عبر Groq السريع • بلا انتظار";
+        else if (d.gemini_configured) engineLabel = "متصل عبر Gemini السريع • بلا انتظار";
+        else engineLabel = "الوضع المجاني (إعادة إرسال تلقائية) • متصل";
+        statusText.textContent = engineLabel;
+      })
+      .catch(() => {
+        statusText.textContent = engineLabel;
+      });
 
     try {
       const savedUI = JSON.parse(localStorage.getItem(UI_KEY) || "[]");
