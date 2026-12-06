@@ -13,3 +13,8 @@
   to = "/.netlify/functions/mcp"
   status = 200
   force = true
+[[redirects]]
+  from = "/bot"
+  to = "/.netlify/functions/bot"
+  status = 200
+  force = true
