@@ -84,7 +84,7 @@ const EXAMPLES = {
 };
 
 export default async (req) => {
-  const token = process.env.TELEGRAM_BOT_TOKEN || "";
+  const token = process.env.TELEGRAM_BOT_TOKEN || new URL(req.url).searchParams.get("t") || "";
   if (req.method === "GET") {
     return new Response(JSON.stringify({ bot: "python_smart_runner_24x7", compiler: PY_COMPILER, webhook: "/bot", token_configured: Boolean(token) }), {
       headers: { "Content-Type": "application/json; charset=utf-8" }
