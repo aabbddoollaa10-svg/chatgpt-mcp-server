@@ -1,8 +1,48 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
-<head><meta charset="UTF-8"><title>ChatGPT MCP Server</title></head>
-<body style="font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:2rem;text-align:center;">
-  <h1>سيرفر MCP يعمل 24/7</h1>
-  <p>رابط الـ MCP للربط مع ChatGPT: <code>/mcp</code></p>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>مركز سيرفر MCP المتكامل 24/7</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0b1120; color: #f8fafc; margin: 0; padding: 24px; }
+    .wrap { max-width: 760px; margin: auto; }
+    .card { background: #1e293b; border-radius: 16px; padding: 22px; margin-bottom: 16px; border: 1px solid #334155; }
+    .badge { background: #10b981; color: #052e16; padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; }
+    code { display: block; background: #0f172a; color: #38bdf8; padding: 10px 12px; border-radius: 8px; direction: ltr; margin: 8px 0; word-break: break-all; }
+    button { background: #38bdf8; color: #0f172a; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; margin-top: 8px; }
+    pre { background: #0f172a; color: #a7f3d0; padding: 12px; border-radius: 8px; direction: ltr; overflow-x: auto; font-size: 12px; }
+    ul { line-height: 1.9; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>سيرفر MCP المتكامل <span class="badge">ONLINE 24/7</span></h1>
+      <p><strong>رابط MCP (لـ ChatGPT):</strong><code id="mcpUrl"></code></p>
+      <p><strong>رابط Webhook بوت تيليجرام:</strong><code id="botUrl"></code></p>
+      <button onclick="testServer()">اختبار السيرفر والـ MCP الآن</button>
+      <pre id="out">اضغط الزر لاختبار الاتصال المباشر...</pre>
+    </div>
+    <div class="card">
+      <h2>الأدوات والتكاملات المثبتة (10 أدوات)</h2>
+      <ul>
+        <li>إدارة الحالة والبيانات: <b>get_server_status, list_items, add_item, delete_item, search, fetch</b></li>
+        <li>قراءة APIs والمواقع وGitHub: <b>http_get, github_repo_info</b></li>
+        <li>بوت تيليجرام وأدوات النصوص/التشفير: <b>telegram_send_message, text_utility</b></li>
+      </ul>
+    </div>
+  </div>
+  <script>
+    const origin = window.location.origin;
+    document.getElementById('mcpUrl').textContent = origin + '/mcp';
+    document.getElementById('botUrl').textContent = origin + '/bot';
+    async function testServer() {
+      const out = document.getElementById('out');
+      out.textContent = 'جاري الاختبار...';
+      const r = await fetch('/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_server_status', arguments: {} } }) });
+      out.textContent = JSON.stringify(await r.json(), null, 2);
+    }
+  </script>
 </body>
 </html>
