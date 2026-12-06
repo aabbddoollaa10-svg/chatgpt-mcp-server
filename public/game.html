@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>مغامرة الكرة الحمراء | TH10</title>
+<style>
+  *{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+  body{margin:0;background:#0b1120;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;overflow:hidden}
+  #hud{width:100%;max-width:720px;display:flex;justify-content:space-between;padding:8px 14px;font-weight:700;font-size:15px}
+  canvas{width:100%;max-width:720px;aspect-ratio:16/9;background:linear-gradient(#0f172a,#1e293b);border:2px solid #334155;border-radius:14px;touch-action:none}
+  #ctrl{width:100%;max-width:720px;display:flex;justify-content:space-between;padding:10px 8px;gap:10px}
+  .g{display:flex;gap:10px}
+  button{background:#1e293b;color:#f8fafc;border:2px solid #38bdf8;border-radius:14px;font-size:20px;font-weight:700;padding:12px 22px;cursor:pointer;touch-action:manipulation}
+  button:active{background:#38bdf8;color:#0f172a}
+  #msg{position:fixed;inset:0;background:rgba(11,17,32,.86);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+  #msg.show{display:flex}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div>⭐ النقاط: <span id="sc">0</span></div>
+  <div>🏆 الأفضل: <span id="hi">0</span></div>
+  <div>❤️ <span id="lv">3</span></div>
+</div>
+<canvas id="c" width="720" height="405"></canvas>
+<div id="ctrl">
+  <div class="g"><button id="L">◀</button><button id="R">▶</button></div>
+  <button id="J">▲ قفز</button>
+</div>
+<div id="msg">
+  <h1 id="mt">انتهت اللعبة!</h1>
+  <p id="ms"></p>
+  <button onclick="resetGame()">🔄 العب مجدداً</button>
+</div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+const scEl=document.getElementById('sc'),hiEl=document.getElementById('hi'),lvEl=document.getElementById('lv');
+const msg=document.getElementById('msg'),mt=document.getElementById('mt'),ms=document.getElementById('ms');
+let hi=+localStorage.getItem('rb_hi')||0; hiEl.textContent=hi;
+const actx=new (window.AudioContext||window.webkitAudioContext)();
+function sfx(f,d,t='sine'){try{if(actx.state==='suspended')actx.resume();const o=actx.createOscillator(),g=actx.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(.14,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+d);o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+d)}catch{}}
+const keys={l:0,r:0};
+let ball,plats,stars,spikes,parts,score,lives,camX,over,t=0;
+function makeWorld(){
+  plats=[{x:0,y:345,w:420,h:60}]; stars=[]; spikes=[];
+  let px=460;
+  for(let i=0;i<24;i++){
+    const w=140+Math.random()*130, y=220+Math.random()*125;
+    plats.push({x:px,y,w,h:24});
+    stars.push({x:px+w/2,y:y-34,got:0});
+    if(i>1 && Math.random()<.55) spikes.push({x:px+w*.65,y:y-18,w:24,h:18});
+    px+=w+75+Math.random()*55;
+  }
+  plats.push({x:px,y:280,w:260,h:40,goal:1});
+}
+function resetGame(){
+  makeWorld();
+  ball={x:80,y:280,vx:0,vy:0,r:18,onG:0,jumps:2,ang:0};
+  parts=[]; score=0; lives=3; camX=0; over=0;
+  scEl.textContent=0; lvEl.textContent=3; msg.classList.remove('show');
+}
+function jump(){
+  if(over)return;
+  if(ball.jumps>0){ball.vy=-11.6;ball.jumps--;sfx(460,.12,'triangle');burst(ball.x,ball.y+14,'#38bdf8',6);}
+}
+function burst(bx,by,col,n=10){for(let i=0;i<n;i++)parts.push({x:bx,y:by,vx:(Math.random()-.5)*6,vy:(Math.random()-.8)*6,l:1,col});}
+function bind(id,k){const el=document.getElementById(id);const on=e=>{e.preventDefault();keys[k]=1};const off=e=>{e.preventDefault();keys[k]=0};el.onpointerdown=on;el.onpointerup=off;el.onpointerleave=off;el.onpointercancel=off;}
+bind('L','l'); bind('R','r');
+document.getElementById('J').onpointerdown=e=>{e.preventDefault();jump()};
+addEventListener('keydown',e=>{if(e.code==='ArrowLeft'||e.code==='KeyA')keys.l=1;if(e.code==='ArrowRight'||e.code==='KeyD')keys.r=1;if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){e.preventDefault();jump()}});
+addEventListener('keyup',e=>{if(e.code==='ArrowLeft'||e.code==='KeyA')keys.l=0;if(e.code==='ArrowRight'||e.code==='KeyD')keys.r=0});
+function hurt(){
+  lives--; lvEl.textContent=lives; sfx(140,.25,'sawtooth'); burst(ball.x,ball.y,'#ef4444',16);
+  if(lives<=0){endGame(false)}else{ball.x=Math.max(80,ball.x-140);ball.y=120;ball.vx=0;ball.vy=0;}
+}
+function endGame(win){
+  over=1;
+  if(score>hi){hi=score;localStorage.setItem('rb_hi',hi);hiEl.textContent=hi;}
+  mt.textContent=win?'🎉 فزت بالمرحلة!':'💥 انتهت المحاولات!';
+  ms.textContent=`نقاطك: ${score} | أفضل نتيجة: ${hi}`;
+  msg.classList.add('show');
+  sfx(win?780:110,.35,win?'sine':'sawtooth');
+}
+function loop(){
+  requestAnimationFrame(loop); t++;
+  if(!over){
+    const acc=0.65;
+    if(keys.l)ball.vx-=acc; if(keys.r)ball.vx+=acc;
+    ball.vx*=0.88; ball.vy+=0.55;
+    ball.x+=ball.vx; ball.y+=ball.vy; ball.ang+=ball.vx/ball.r;
+    ball.onG=0;
+    for(const p of plats){
+      if(ball.x+ball.r>p.x && ball.x-ball.r<p.x+p.w && ball.y+ball.r>=p.y && ball.y+ball.r-ball.vy<=p.y+12 && ball.vy>=0){
+        ball.y=p.y-ball.r; ball.vy=0; ball.onG=1; ball.jumps=2;
+        if(p.goal){score+=50;scEl.textContent=score;endGame(true);}
+      }
+    }
+    for(const s of stars){
+      if(!s.got && Math.hypot(ball.x-s.x,ball.y-s.y)<ball.r+14){
+        s.got=1; score+=10; scEl.textContent=score; sfx(880,.12,'sine'); burst(s.x,s.y,'#facc15',10);
+      }
+    }
+    for(const sp of spikes){
+      if(ball.x+ball.r-4>sp.x && ball.x-ball.r+4<sp.x+sp.w && ball.y+ball.r-4>sp.y && ball.y-ball.r<sp.y+sp.h){hurt();break;}
+    }
+    if(ball.y>460)hurt();
+    camX+=(ball.x-220-camX)*0.12; if(camX<0)camX=0;
+  }
+  x.clearRect(0,0,c.width,c.height);
+  x.save(); x.translate(-camX,0);
+  for(const p of plats){
+    x.fillStyle=p.goal?'#10b981':'#334155'; x.fillRect(p.x,p.y,p.w,p.h);
+    x.fillStyle=p.goal?'#6ee7b7':'#38bdf8'; x.fillRect(p.x,p.y,p.w,5);
+  }
+  for(const s of stars)if(!s.got){
+    const bob=Math.sin(t*.1+s.x)*4;
+    x.fillStyle='#facc15'; x.beginPath(); x.arc(s.x,s.y+bob,10,0,7); x.fill();
+  }
+  for(const sp of spikes){
+    x.fillStyle='#f43f5e'; x.beginPath(); x.moveTo(sp.x,sp.y+sp.h); x.lineTo(sp.x+sp.w/2,sp.y); x.lineTo(sp.x+sp.w,sp.y+sp.h); x.fill();
+  }
+  x.save(); x.translate(ball.x,ball.y); x.rotate(ball.ang);
+  const g=x.createRadialGradient(-5,-5,2,0,0,ball.r); g.addColorStop(0,'#ff6b6b'); g.addColorStop(1,'#dc2626');
+  x.fillStyle=g; x.beginPath(); x.arc(0,0,ball.r,0,7); x.fill();
+  x.fillStyle='#fff'; x.beginPath(); x.arc(-5,-3,4,0,7); x.arc(6,-3,4,0,7); x.fill();
+  x.fillStyle='#0f172a'; x.beginPath(); x.arc(-4,-3,2,0,7); x.arc(7,-3,2,0,7); x.fill();
+  x.restore();
+  for(let i=parts.length-1;i>=0;i--){
+    const pt=parts[i]; pt.x+=pt.vx; pt.y+=pt.vy; pt.l-=.04;
+    if(pt.l<=0){parts.splice(i,1);continue;}
+    x.globalAlpha=pt.l; x.fillStyle=pt.col; x.fillRect(pt.x,pt.y,5,5);
+  }
+  x.globalAlpha=1; x.restore();
+}
+resetGame(); loop();
+</script>
+</body>
+</html>
