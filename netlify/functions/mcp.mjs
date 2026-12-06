@@ -1,5 +1,125 @@
 const START = Date.now();
-let items = [{ id: 1, title: "مرحباً بك", content: "سيرفر MCP جاهز للربط مع ChatGPT", created_at: new Date().toISOString() }];
+const GH_OWNER = "aabbddoollaa10-svg";
+const GH_REPO = "chatgpt-mcp-server";
+
+let items = [{ id: 1, title: "سيرفر MCP المتكامل", content: "جاهز بـ 10 أدوات وربط GitHub وTelegram وWebhook ولوحة تحكم تفاعلية", created_at: new Date().toISOString() }];
+let nextId = 2;
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, Accept, Mcp-Session-Id"
+};
+
+const TOOLS = [
+  { name: "get_server_status", description: "Get live status, uptime, and connected integrations.", inputSchema: { type: "object", properties: {} } },
+  { name: "list_items", description: "List all saved items/notes on the server.", inputSchema: { type: "object", properties: {} } },
+  { name: "add_item", description: "Add a new item/note to the server.", inputSchema: { type: "object", properties: { title: { type: "string" }, content: { type: "string" } }, required: ["title"] } },
+  { name: "delete_item", description: "Delete an item by numeric ID.", inputSchema: { type: "object", properties: { item_id: { type: "integer" } }, required: ["item_id"] } },
+  { name: "search", description: "Search items by keyword (ChatGPT connector compatible).", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
+  { name: "fetch", description: "Fetch an item by ID (ChatGPT connector compatible).", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
+  { name: "http_get", description: "Fetch live content from a public HTTPS URL or JSON API.", inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
+  { name: "github_repo_info", description: "Inspect a public GitHub repository (metadata or file list) for aabbddoollaa10-svg or any owner/repo.", inputSchema: { type: "object", properties: { owner: { type: "string" }, repo: { type: "string" }, path: { type: "string" } } } },
+  { name: "telegram_send_message", description: "Send a Telegram message via Bot API using TELEGRAM_BOT_TOKEN env var or provided bot_token.", inputSchema: { type: "object", properties: { chat_id: { type: "string" }, text: { type: "string" }, bot_token: { type: "string" } }, required: ["chat_id", "text"] } },
+  { name: "text_utility", description: "Perform Base64 encode/decode, word count, JSON pretty-print, or UUID/timestamp generation.", inputSchema: { type: "object", properties: { action: { type: "string", enum: ["base64_encode", "base64_decode", "word_count", "json_format", "uuid", "timestamp"] }, text: { type: "string" } }, required: ["action"] } }
+];
+
+const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+const ok = (obj) => ({ content: [{ type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj) }], isError: false });
+const err = (msg) => ({ content: [{ type: "text", text: String(msg) }], isError: true });
+
+async function runTool(name, args = {}) {
+  try {
+    if (name === "get_server_status") {
+      return ok({
+        status: "online_24x7",
+        version: "2.0.0",
+        uptime_seconds: Math.round((Date.now() - START) / 1000),
+        tools_count: TOOLS.length,
+        items_count: items.length,
+        endpoints: { mcp: "/mcp", bot_webhook: "/bot", health: "/health" },
+        github_repo: `${GH_OWNER}/${GH_REPO}`,
+        telegram_token_set: Boolean(process.env.TELEGRAM_BOT_TOKEN)
+      });
+    }
+    if (name === "list_items") return ok({ items });
+    if (name === "add_item") {
+      const item = { id: nextId++, title: String(args.title || ""), content: String(args.content || ""), created_at: new Date().toISOString() };
+      items.unshift(item);
+      return ok(item);
+    }
+    if (name === "delete_item") {
+      const id = Number(args.item_id);
+      const before = items.length;
+      items = items.filter((i) => i.id !== id);
+      return ok({ deleted: items.length < before, id });
+    }
+    if (name === "search") {
+      const q = String(args.query || "").toLowerCase();
+      const results = items.filter((i) => i.title.toLowerCase().includes(q) || i.content.toLowerCase().includes(q)).map((i) => ({ id: String(i.id), title: i.title, text: i.content, url: `/api/items/${i.id}` }));
+      return ok({ results });
+    }
+    if (name === "fetch") {
+      const item = items.find((i) => String(i.id) === String(args.id));
+      return item ? ok({ id: String(item.id), title: item.title, text: item.content }) : err("Item not found");
+    }
+    if (name === "http_get") {
+      const r = await fetch(args.url, { headers: { "User-Agent": "ChatGPT-MCP-Server/2.0" } });
+      return ok({ status: r.status, url: args.url, body: (await r.text()).slice(0, 4000) });
+    }
+    if (name === "github_repo_info") {
+      const owner = args.owner || GH_OWNER;
+      const repo = args.repo || GH_REPO;
+      const path = args.path ? `/contents/${args.path}` : "";
+      const r = await fetch(`https://api.github.com/repos/${owner}/${repo}${path}`, { headers: { "User-Agent": "ChatGPT-MCP-Server/2.0", "Accept": "application/vnd.github+json" } });
+      return ok({ status: r.status, owner, repo, data: await r.json() });
+    }
+    if (name === "telegram_send_message") {
+      const token = args.bot_token || process.env.TELEGRAM_BOT_TOKEN || "";
+      if (!token) return err("Set TELEGRAM_BOT_TOKEN in Netlify Environment Variables or pass bot_token.");
+      const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: args.chat_id, text: args.text })
+      });
+      return ok(await r.json());
+    }
+    if (name === "text_utility") {
+      const t = String(args.text || "");
+      if (args.action === "base64_encode") return ok({ result: Buffer.from(t, "utf8").toString("base64") });
+      if (args.action === "base64_decode") return ok({ result: Buffer.from(t, "base64").toString("utf8") });
+      if (args.action === "word_count") return ok({ chars: t.length, words: t.trim() ? t.trim().split(/\s+/).length : 0 });
+      if (args.action === "json_format") return ok({ result: JSON.stringify(JSON.parse(t), null, 2) });
+      if (args.action === "uuid") return ok({ uuid: crypto.randomUUID() });
+      if (args.action === "timestamp") return ok({ iso: new Date().toISOString(), unix: Math.floor(Date.now() / 1000) });
+      return err("Unknown utility action");
+    }
+    return err(`Unknown tool: ${name}`);
+  } catch (e) {
+    return err(`Tool error: ${e.message}`);
+  }
+}
+
+export default async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const url = new URL(req.url);
+  if (req.method === "GET") {
+    if (url.pathname.endsWith("/health")) return json({ status: "ok", mcp: "enabled", version: "2.0.0", tools_count: TOOLS.length });
+    return json({ protocol: "MCP Streamable HTTP (JSON-RPC 2.0)", version: "2.0.0", endpoint: "/mcp", bot_webhook: "/bot", tools_count: TOOLS.length, tools: TOOLS.map(t => t.name) });
+  }
+  if (req.method === "POST") {
+    const body = await req.json().catch(() => null);
+    if (!body) return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
+    const { id = null, method = "", params = {} } = body;
+    if (method === "notifications/initialized") return new Response(null, { status: 202, headers: CORS });
+    if (method === "initialize") return json({ jsonrpc: "2.0", id, result: { protocolVersion: "2025-03-26", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "chatgpt-mcp-server", version: "2.0.0" } } });
+    if (method === "ping") return json({ jsonrpc: "2.0", id, result: {} });
+    if (method === "tools/list") return json({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
+    if (method === "tools/call") return json({ jsonrpc: "2.0", id, result: await runTool(params.name, params.arguments) });
+    return json({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } });
+  }
+  return json({ error: "Method not allowed" }, 405);
+};
 let nextId = 2;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization, Accept, Mcp-Session-Id" };
 const TOOLS = [
