@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#111b21" />
+  <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="سيرفر MCP" />
-  <title>دردشة سيرفر MCP</title>
+  <meta name="apple-mobile-web-app-title" content="مساعدي AI" />
+  <title>مساعدي AI المتكامل</title>
   <style>
     :root {
       --bg: #0b141a;
       --panel: #111b21;
-      --header: #202c33;
+      --header: #1f2c34;
       --in-bubble: #202c33;
       --out-bubble: #005c4b;
       --accent: #00a884;
-      --accent-hover: #06cf9c;
+      --accent-2: #38bdf8;
       --text: #e9edef;
       --muted: #8696a0;
       --border: #2a3942;
@@ -25,31 +25,30 @@
     html, body {
       margin: 0; padding: 0; height: 100%; width: 100%;
       background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
       overflow: hidden;
     }
     .app {
-      display: flex; flex-direction: column; height: 100dvh; max-width: 720px;
+      display: flex; flex-direction: column; height: 100dvh; max-width: 780px;
       margin: 0 auto; background: var(--bg);
       border-left: 1px solid #1f2c33; border-right: 1px solid #1f2c33;
     }
     .header {
       display: flex; align-items: center; justify-content: space-between;
       padding: 10px 14px; background: var(--header); border-bottom: 1px solid var(--border);
-      z-index: 10;
     }
     .header-info { display: flex; align-items: center; gap: 10px; }
     .avatar {
       width: 40px; height: 40px; border-radius: 50%;
-      background: linear-gradient(135deg, #00a884, #005c4b);
+      background: linear-gradient(135deg, #00a884, #38bdf8);
       display: flex; align-items: center; justify-content: center;
-      font-weight: 800; font-size: 16px; color: #fff; position: relative;
+      font-weight: 900; font-size: 15px; color: #06281e; position: relative;
     }
     .dot {
       width: 10px; height: 10px; border-radius: 50%; background: #25d366;
       border: 2px solid var(--header); position: absolute; bottom: 0; left: 0;
     }
-    .title { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .title { font-size: 15px; font-weight: 800; }
     .sub { font-size: 12px; color: #25d366; }
     .header-actions { display: flex; gap: 6px; }
     .icon-btn {
@@ -59,37 +58,53 @@
     .icon-btn:hover { color: var(--text); border-color: var(--accent); }
     .messages {
       flex: 1; overflow-y: auto; padding: 14px 12px;
-      display: flex; flex-direction: column; gap: 8px;
+      display: flex; flex-direction: column; gap: 10px;
       background-image: radial-gradient(rgba(255,255,255,0.03) 1px, transparent 1px);
       background-size: 20px 20px;
     }
     .msg {
-      max-width: 86%; padding: 8px 12px 6px; border-radius: 12px;
-      font-size: 14px; line-height: 1.55; word-wrap: break-word; position: relative;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+      max-width: 88%; padding: 10px 13px 7px; border-radius: 14px;
+      font-size: 14.5px; line-height: 1.65; word-wrap: break-word;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
     }
     .msg.out {
-      align-self: flex-start; background: var(--out-bubble);
-      border-top-right-radius: 3px;
+      align-self: flex-start; background: var(--out-bubble); border-top-right-radius: 3px;
     }
     .msg.in {
-      align-self: flex-end; background: var(--in-bubble);
-      border-top-left-radius: 3px;
+      align-self: flex-end; background: var(--in-bubble); border-top-left-radius: 3px;
+    }
+    .msg code {
+      background: rgba(0,0,0,0.35); padding: 1px 6px; border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: #7dd3fc;
+    }
+    .code-wrap {
+      position: relative; margin: 8px 0; background: #0d161d;
+      border: 1px solid #23323b; border-radius: 10px; overflow: hidden;
+    }
+    .code-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 5px 10px; background: #16222a; font-size: 11px; color: var(--muted); direction: ltr;
+    }
+    .copy-btn {
+      background: #223440; color: #e9edef; border: none; border-radius: 6px;
+      padding: 3px 8px; font-size: 11px; cursor: pointer;
     }
     .msg pre {
-      background: rgba(0,0,0,0.3); padding: 8px; border-radius: 8px;
-      overflow-x: auto; direction: ltr; text-align: left; font-size: 12px;
-      margin: 6px 0 2px; color: #a7f3d0; white-space: pre-wrap; word-break: break-word;
+      margin: 0; padding: 10px; overflow-x: auto; direction: ltr; text-align: left;
+      font-size: 12.5px; color: #a7f3d0; white-space: pre-wrap; word-break: break-word;
+    }
+    .gen-img {
+      width: 100%; max-width: 340px; border-radius: 10px; margin-top: 6px;
+      display: block; border: 1px solid var(--border);
     }
     .meta {
       display: flex; justify-content: flex-end; align-items: center; gap: 4px;
-      font-size: 10px; color: rgba(233,237,239,0.65); margin-top: 4px;
+      font-size: 10px; color: rgba(233,237,239,0.6); margin-top: 5px;
     }
     .ticks { color: #53bdeb; font-weight: 700; }
     .quick-bar {
       display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px 4px;
-      background: var(--panel); border-top: 1px solid var(--border);
-      scrollbar-width: none;
+      background: var(--panel); border-top: 1px solid var(--border); scrollbar-width: none;
     }
     .quick-bar::-webkit-scrollbar { display: none; }
     .chip {
@@ -97,72 +112,82 @@
       border: 1px solid var(--border); border-radius: 999px;
       padding: 6px 12px; font-size: 12px; cursor: pointer; white-space: nowrap;
     }
-    .chip:hover { border-color: var(--accent); color: var(--accent-hover); }
+    .chip:hover { border-color: var(--accent); color: #5eead4; }
     .composer {
-      display: flex; align-items: center; gap: 8px;
+      display: flex; align-items: flex-end; gap: 7px;
       padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
       background: var(--panel);
     }
-    .composer input {
+    .composer textarea {
       flex: 1; background: #2a3942; color: var(--text); border: none;
-      border-radius: 22px; padding: 11px 16px; font-size: 14px; outline: none;
+      border-radius: 20px; padding: 10px 15px; font-size: 14px; outline: none;
+      resize: none; max-height: 120px; min-height: 42px; line-height: 1.4;
+      font-family: inherit;
     }
-    .composer input::placeholder { color: var(--muted); }
-    .send-btn {
+    .composer textarea::placeholder { color: var(--muted); }
+    .circle-btn {
       width: 42px; height: 42px; border-radius: 50%; border: none;
-      background: var(--accent); color: #0b141a; font-size: 18px; font-weight: 800;
       cursor: pointer; display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0;
+      flex-shrink: 0; font-size: 17px;
     }
-    .send-btn:active { transform: scale(0.95); }
-    .inline-btn {
-      display: inline-block; margin-top: 6px; background: var(--accent); color: #0b141a;
-      border: none; border-radius: 8px; padding: 5px 10px; font-size: 12px;
-      font-weight: 700; cursor: pointer;
-    }
+    .mic-btn { background: #2a3942; color: var(--text); }
+    .mic-btn.recording { background: #ef4444; color: #fff; }
+    .send-btn { background: var(--accent); color: #06281e; font-weight: 800; }
+    .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
   </style>
 </head>
 <body>
   <div class="app">
     <div class="header">
       <div class="header-info">
-        <div class="avatar">M<span class="dot"></span></div>
+        <div class="avatar">AI<span class="dot"></span></div>
         <div>
-          <div class="title">مساعد سيرفر MCP</div>
-          <div class="sub" id="statusText">متصل الآن • 24/7</div>
+          <div class="title">مساعدي AI المتكامل</div>
+          <div class="sub" id="statusText">ذكاء اصطناعي + أدوات السيرفر • متصل</div>
         </div>
       </div>
       <div class="header-actions">
-        <button class="icon-btn" onclick="sendText('مساعدة')">الأوامر</button>
-        <button class="icon-btn" onclick="clearChat()">مسح</button>
+        <button class="icon-btn" onclick="sendText('مساعدة')">أوامر السيرفر</button>
+        <button class="icon-btn" onclick="clearChat()">محادثة جديدة</button>
       </div>
     </div>
 
     <div class="messages" id="messages"></div>
 
     <div class="quick-bar">
+      <button class="chip" onclick="prefill('ارسم ')">🎨 رسم صورة</button>
+      <button class="chip" onclick="prefill('اكتب لي كود ')">💻 برمجة</button>
       <button class="chip" onclick="sendText('حالة')">⚡ حالة السيرفر</button>
       <button class="chip" onclick="sendText('عرض')">📋 المحفوظات</button>
-      <button class="chip" onclick="prefill('احفظ ')">➕ حفظ ملاحظة</button>
-      <button class="chip" onclick="prefill('ابحث ')">🔍 بحث</button>
+      <button class="chip" onclick="prefill('احفظ ')">💾 حفظ ملاحظة</button>
       <button class="chip" onclick="sendText('جيتهب')">🐙 GitHub</button>
-      <button class="chip" onclick="sendText('uuid')">🔑 UUID</button>
-      <button class="chip" onclick="sendText('وقت')">🕒 الوقت</button>
-      <button class="chip" onclick="prefill('شفر ')">🔐 تشفير</button>
     </div>
 
     <form class="composer" onsubmit="handleSubmit(event)">
-      <input id="input" type="text" placeholder="اكتب رسالتك أو أمرك للسيرفر..." autocomplete="off" />
-      <button class="send-btn" type="submit" aria-label="إرسال">➤</button>
+      <button class="circle-btn mic-btn" type="button" id="micBtn" onclick="toggleMic()" title="تحدث بالصوت">🎤</button>
+      <textarea id="input" rows="1" placeholder="اسأل أي شيء، اطلب كوداً، أو اكتب: ارسم ..." autocomplete="off"></textarea>
+      <button class="circle-btn send-btn" type="submit" id="sendBtn" aria-label="إرسال">➤</button>
     </form>
   </div>
 
   <script>
-    const STORAGE_KEY = "mcp_chat_history_v1";
+    const UI_KEY = "ai_mcp_ui_v2";
+    const CTX_KEY = "ai_mcp_ctx_v2";
+    const SYSTEM_PROMPT =
+      "أنت مساعد ذكاء اصطناعي متكامل وذكي جداً تتحدث العربية بطلاقة ووضوح واختصار مفيد. " +
+      "تساعد في كل شيء: الإجابات العامة، البرمجة، الكتابة، الترجمة، التخطيط، وحل المشكلات. " +
+      "عند كتابة الأكواد استخدم كتل Markdown البرمجية ```.";
+
     const messagesEl = document.getElementById("messages");
     const inputEl = document.getElementById("input");
     const statusText = document.getElementById("statusText");
-    let history = [];
+    const sendBtn = document.getElementById("sendBtn");
+    const micBtn = document.getElementById("micBtn");
+
+    let uiHistory = [];
+    let aiContext = [];
+    let busy = false;
+    let recognition = null;
 
     function nowTime() {
       return new Date().toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" });
@@ -175,10 +200,33 @@
         .replace(/>/g, "&gt;");
     }
 
-    function renderAll() {
-      messagesEl.innerHTML = "";
-      history.forEach((m) => appendBubble(m.role, m.html, m.time, false));
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+    function copyCode(btn) {
+      const code = btn.closest(".code-wrap").querySelector("pre").innerText;
+      navigator.clipboard.writeText(code).then(() => {
+        btn.textContent = "تم النسخ ✓";
+        setTimeout(() => (btn.textContent = "نسخ"), 1500);
+      });
+    }
+
+    function formatMarkdown(text) {
+      const blocks = [];
+      let safe = escapeHtml(text).replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = blocks.length;
+        blocks.push(
+          `<div class="code-wrap"><div class="code-head"><span>${lang || "code"}</span>` +
+          `<button class="copy-btn" type="button" onclick="copyCode(this)">نسخ</button></div>` +
+          `<pre>${code.trim()}</pre></div>`
+        );
+        return `@@BLOCK_${idx}@@`;
+      });
+      safe = safe
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+        .replace(/\n/g, "<br>");
+      blocks.forEach((b, i) => {
+        safe = safe.replace(`@@BLOCK_${i}@@`, b);
+      });
+      return safe;
     }
 
     function appendBubble(role, html, time = nowTime(), save = true) {
@@ -190,11 +238,16 @@
       messagesEl.appendChild(div);
       messagesEl.scrollTop = messagesEl.scrollHeight;
       if (save) {
-        history.push({ role, html, time });
-        if (history.length > 60) history = history.slice(-60);
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(history)); } catch (_) {}
+        uiHistory.push({ role, html, time });
+        if (uiHistory.length > 60) uiHistory = uiHistory.slice(-60);
+        try { localStorage.setItem(UI_KEY, JSON.stringify(uiHistory)); } catch (_) {}
       }
       return div;
+    }
+
+    function saveContext() {
+      if (aiContext.length > 16) aiContext = aiContext.slice(-16);
+      try { localStorage.setItem(CTX_KEY, JSON.stringify(aiContext)); } catch (_) {}
     }
 
     async function callTool(name, args = {}) {
@@ -213,105 +266,93 @@
       try { return JSON.parse(raw); } catch (_) { return raw; }
     }
 
-    function prefill(prefix) {
-      inputEl.value = prefix;
-      inputEl.focus();
+    async function askAI(userText) {
+      aiContext.push({ role: "user", content: userText });
+      saveContext();
+      const res = await fetch("https://text.pollinations.ai/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "openai",
+          private: true,
+          messages: [{ role: "system", content: SYSTEM_PROMPT }, ...aiContext]
+        })
+      });
+      if (!res.ok) throw new Error("خطأ من خدمة الذكاء الاصطناعي (" + res.status + ")");
+      const reply = (await res.text()).trim();
+      aiContext.push({ role: "assistant", content: reply });
+      saveContext();
+      return formatMarkdown(reply);
     }
 
-    function clearChat() {
-      history = [];
-      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
-      messagesEl.innerHTML = "";
-      welcome();
-    }
-
-    function welcome() {
-      appendBubble("in",
-        "أهلاً بك! أنا متصل مباشرة بسيرفرك <b>24/7</b>.<br>" +
-        "جرّب الأزرار السريعة بالأسفل أو اكتب:<br>" +
-        "• <b>حالة</b> — فحص السيرفر<br>" +
-        "• <b>عرض</b> — عرض المحفوظات<br>" +
-        "• <b>احفظ العنوان : التفاصيل</b> — حفظ ملاحظة<br>" +
-        "• <b>ابحث كلمة</b> — البحث في المحفوظات<br>" +
-        "• <b>احذف رقم</b> — حذف عنصر<br>" +
-        "• الصق أي رابط <b>https://...</b> لفحصه فوراً"
-      );
-    }
-
-    async function saveQuickNote(text) {
-      const title = text.slice(0, 40);
-      const res = await callTool("add_item", { title, content: text });
-      appendBubble("in", `✅ تم الحفظ بنجاح (رقم <b>#${res.id}</b>):<br>${escapeHtml(res.title)}`);
-    }
-
-    async function processCommand(text) {
-      const t = text.trim();
+    async function tryServerCommand(t) {
       const lower = t.toLowerCase();
 
-      if (lower === "مساعدة" || lower === "help" || lower === "اوامر" || lower === "أوامر") {
+      if (lower === "مساعدة" || lower === "help") {
         return (
-          "<b>الأوامر السريعة:</b><br>" +
-          "• <b>حالة</b> — حالة السيرفر ووقت التشغيل<br>" +
-          "• <b>عرض</b> — قائمة كل المحفوظات<br>" +
-          "• <b>احفظ عنوان : محتوى</b> — إضافة ملاحظة<br>" +
-          "• <b>ابحث كلمة</b> — البحث في السيرفر<br>" +
-          "• <b>احذف رقم</b> — حذف ملاحظة بالرقم<br>" +
-          "• <b>جيتهب</b> أو <b>github owner/repo</b> — فحص مستودع<br>" +
-          "• <b>شفر نص</b> / <b>فك نص</b> — Base64<br>" +
-          "• <b>uuid</b> / <b>وقت</b> / <b>كلمات نص</b><br>" +
-          "• أو أرسل أي رابط <b>https://</b> لفحصه مباشرة"
+          "<b>يمكنك التكلم معي كأي AI عادي في أي موضوع، بالإضافة إلى:</b><br>" +
+          "• <b>ارسم [وصف]</b> — توليد صور بالذكاء الاصطناعي 🎨<br>" +
+          "• <b>حالة</b> — فحص حالة سيرفرك<br>" +
+          "• <b>عرض</b> — عرض المحفوظات على السيرفر<br>" +
+          "• <b>احفظ عنوان : تفاصيل</b> — حفظ ملاحظة<br>" +
+          "• <b>ابحث كلمة</b> / <b>احذف رقم</b><br>" +
+          "• <b>جيتهب</b> أو <b>افحص https://...</b><br>" +
+          "• <b>شفر نص</b> / <b>فك نص</b> / <b>uuid</b> / <b>وقت</b>"
+        );
+      }
+
+      if (t.startsWith("ارسم ") || lower.startsWith("imagine ") || lower.startsWith("draw ")) {
+        const prompt = t.replace(/^(ارسم|imagine|draw)\s+/i, "").trim();
+        const seed = Math.floor(Math.random() * 999999);
+        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&nologo=true&seed=${seed}`;
+        return (
+          `🎨 <b>تم توليد الصورة:</b> ${escapeHtml(prompt)}<br>` +
+          `<a href="${url}" target="_blank" rel="noopener"><img class="gen-img" src="${url}" alt="${escapeHtml(prompt)}" /></a>`
         );
       }
 
       if (lower === "حالة" || lower === "الحالة" || lower === "status") {
         const s = await callTool("get_server_status");
         const mins = Math.floor((s.uptime_seconds || 0) / 60);
-        return (
-          `🟢 <b>السيرفر متصل (${escapeHtml(s.status)})</b><br>` +
-          `• الإصدار: <b>${escapeHtml(s.version)}</b><br>` +
-          `• وقت التشغيل: <b>${mins} دقيقة</b><br>` +
-          `• الأدوات: <b>${s.tools_count}</b> | المحفوظات: <b>${s.items_count}</b><br>` +
-          `• المستودع: <code>${escapeHtml(s.github_repo)}</code>`
-        );
+        return `🟢 <b>السيرفر متصل (${escapeHtml(s.status)})</b><br>• الإصدار: <b>${escapeHtml(s.version)}</b> | التشغيل: <b>${mins} د</b><br>• الأدوات: <b>${s.tools_count}</b> | المحفوظات: <b>${s.items_count}</b>`;
       }
 
-      if (lower === "عرض" || lower === "المحفوظات" || lower === "قائمة" || lower === "items") {
+      if (lower === "عرض" || lower === "المحفوظات" || lower === "items") {
         const res = await callTool("list_items");
         const list = res.items || [];
         if (!list.length) return "لا توجد عناصر محفوظة حالياً.";
-        return "<b>📋 المحفوظات على السيرفر:</b><br>" + list.map((it) =>
-          `• <b>#${it.id}</b> — ${escapeHtml(it.title)}<br><span style="color:#8696a0;font-size:12px">${escapeHtml(String(it.content || "").slice(0, 120))}</span>`
-        ).join("<br>");
+        return "<b>📋 المحفوظات:</b><br>" + list.map((it) => `• <b>#${it.id}</b> — ${escapeHtml(it.title)}`).join("<br>");
       }
 
-      if (t.startsWith("احفظ ") || t.startsWith("حفظ ") || lower.startsWith("add ")) {
-        const body = t.replace(/^(احفظ|حفظ|add)\s+/i, "").trim();
+      if (t.startsWith("احفظ ") || t.startsWith("حفظ ")) {
+        const body = t.replace(/^(احفظ|حفظ)\s+/i, "").trim();
         let title = body, content = body;
         if (body.includes(":")) {
-          const idx = body.indexOf(":");
-          title = body.slice(0, idx).trim();
-          content = body.slice(idx + 1).trim();
+          const i = body.indexOf(":");
+          title = body.slice(0, i).trim();
+          content = body.slice(i + 1).trim();
         }
         const res = await callTool("add_item", { title, content });
-        return `✅ تم الحفظ برقم <b>#${res.id}</b>:<br><b>${escapeHtml(res.title)}</b><br>${escapeHtml(res.content)}`;
+        return `✅ تم الحفظ على السيرفر برقم <b>#${res.id}</b>: ${escapeHtml(res.title)}`;
       }
 
-      if (t.startsWith("احذف ") || t.startsWith("حذف ") || lower.startsWith("del ")) {
-        const num = parseInt(t.replace(/^(احذف|حذف|del)\s+#?/i, "").trim(), 10);
-        if (isNaN(num)) return "أرسل الرقم بشكل صحيح، مثل: <b>احذف 2</b>";
+      if (t.startsWith("احذف ") || t.startsWith("حذف ")) {
+        const num = parseInt(t.replace(/^(احذف|حذف)\s+#?/i, "").trim(), 10);
+        if (isNaN(num)) return "اكتب الرقم، مثل: <b>احذف 2</b>";
         const res = await callTool("delete_item", { item_id: num });
-        return res.deleted ? `🗑️ تم حذف العنصر <b>#${num}</b> بنجاح.` : `لم أجد عنصراً برقم <b>#${num}</b>.`;
+        return res.deleted ? `🗑️ تم حذف العنصر <b>#${num}</b>.` : `لم أجد عنصراً برقم <b>#${num}</b>.`;
       }
 
-      if (t.startsWith("ابحث ") || t.startsWith("بحث ") || lower.startsWith("search ")) {
-        const q = t.replace(/^(ابحث|بحث|search)\s+/i, "").trim();
+      if (t.startsWith("ابحث ")) {
+        const q = t.slice(5).trim();
         const res = await callTool("search", { query: q });
         const list = res.results || [];
-        if (!list.length) return `لا توجد نتائج للبحث عن: <b>${escapeHtml(q)}</b>`;
-        return `<b>🔍 نتائج البحث (${list.length}):</b><br>` + list.map((r) => `• <b>#${r.id}</b> — ${escapeHtml(r.title)}`).join("<br>");
+        return list.length
+          ? `🔍 <b>نتائج البحث (${list.length}):</b><br>` + list.map((r) => `• <b>#${r.id}</b> — ${escapeHtml(r.title)}`).join("<br>")
+          : `لا توجد ملاحظات محفوظة تطابق: <b>${escapeHtml(q)}</b>`;
       }
 
-      if (lower === "جيتهب" || lower === "github" || lower.startsWith("github ") || t.startsWith("جيتهب ")) {
+      if (lower === "جيتهب" || lower.startsWith("github ")) {
         const arg = t.replace(/^(جيتهب|github)\s*/i, "").trim();
         const params = {};
         if (arg.includes("/")) {
@@ -321,87 +362,139 @@
         }
         const res = await callTool("github_repo_info", params);
         const d = res.data || {};
-        return (
-          `🐙 <b>${escapeHtml(d.full_name || (res.owner + "/" + res.repo))}</b><br>` +
-          `• اللغة: <b>${escapeHtml(d.language || "—")}</b> | النجوم: <b>${d.stargazers_count ?? 0}</b><br>` +
-          `• آخر تحديث: <code>${escapeHtml(d.pushed_at || "")}</code>`
-        );
+        return `🐙 <b>${escapeHtml(d.full_name || (res.owner + "/" + res.repo))}</b><br>• اللغة: <b>${escapeHtml(d.language || "—")}</b> | النجوم: <b>${d.stargazers_count ?? 0}</b>`;
+      }
+
+      if (t.startsWith("افحص ")) {
+        const m = t.match(/https?:\/\/\S+/i);
+        if (m) {
+          const res = await callTool("http_get", { url: m[0] });
+          const body = typeof res.body === "string" ? res.body.slice(0, 700) : JSON.stringify(res, null, 2).slice(0, 700);
+          return `🌐 <b>استجابة الرابط (${res.status || "OK"}):</b><pre>${escapeHtml(body)}</pre>`;
+        }
       }
 
       if (lower === "uuid") {
         const res = await callTool("text_utility", { action: "uuid" });
-        return `🔑 <b>UUID جديد:</b><pre>${escapeHtml(res.result || JSON.stringify(res))}</pre>`;
+        return `🔑 <code>${escapeHtml(res.result)}</code>`;
       }
-
-      if (lower === "وقت" || lower === "الوقت" || lower === "timestamp") {
+      if (lower === "وقت") {
         const res = await callTool("text_utility", { action: "timestamp" });
-        return `🕒 <b>الوقت الحالي على السيرفر:</b><pre>${escapeHtml(res.result || JSON.stringify(res))}</pre>`;
+        return `🕒 <code>${escapeHtml(res.result)}</code>`;
       }
-
       if (t.startsWith("شفر ")) {
         const res = await callTool("text_utility", { action: "base64_encode", text: t.slice(4) });
-        return `🔐 <b>Base64:</b><pre>${escapeHtml(res.result || JSON.stringify(res))}</pre>`;
+        return `🔐 <pre>${escapeHtml(res.result)}</pre>`;
       }
-
       if (t.startsWith("فك ")) {
         const res = await callTool("text_utility", { action: "base64_decode", text: t.slice(3) });
-        return `🔓 <b>النص الأصلي:</b><pre>${escapeHtml(res.result || JSON.stringify(res))}</pre>`;
+        return `🔓 <pre>${escapeHtml(res.result)}</pre>`;
       }
 
-      if (t.startsWith("كلمات ")) {
-        const res = await callTool("text_utility", { action: "word_count", text: t.slice(6) });
-        return `📝 <b>إحصاء النص:</b><pre>${escapeHtml(JSON.stringify(res, null, 2))}</pre>`;
-      }
-
-      const urlMatch = t.match(/https?:\/\/\S+/i);
-      if (urlMatch) {
-        const res = await callTool("http_get", { url: urlMatch[0] });
-        const preview = typeof res.body === "string" ? res.body.slice(0, 700) : JSON.stringify(res, null, 2).slice(0, 700);
-        return `🌐 <b>استجابة الرابط (${res.status || "OK"}):</b><pre>${escapeHtml(preview)}</pre>`;
-      }
-
-      if ((t.startsWith("{") && t.endsWith("}")) || (t.startsWith("[") && t.endsWith("]"))) {
-        const res = await callTool("text_utility", { action: "json_format", text: t });
-        return `🧩 <b>JSON منسّق:</b><pre>${escapeHtml(res.result || JSON.stringify(res, null, 2))}</pre>`;
-      }
-
-      const safeArg = encodeURIComponent(t);
-      const searchRes = await callTool("search", { query: t });
-      const hits = searchRes.results || [];
-      let reply = hits.length
-        ? `🔍 وجدت <b>${hits.length}</b> نتيجة مطابقة:<br>` + hits.map((r) => `• <b>#${r.id}</b> — ${escapeHtml(r.title)}`).join("<br>")
-        : `استلمت رسالتك: «${escapeHtml(t)}».`;
-      reply += `<br><button class="inline-btn" onclick="saveQuickNote(decodeURIComponent('${safeArg}'))">💾 احفظها كملاحظة على السيرفر</button>`;
-      return reply;
+      return null;
     }
 
     async function sendText(text) {
       const clean = String(text || "").trim();
-      if (!clean) return;
-      appendBubble("out", escapeHtml(clean));
-      statusText.textContent = "يكتب الآن...";
+      if (!clean || busy) return;
+      busy = true;
+      sendBtn.disabled = true;
+      appendBubble("out", escapeHtml(clean).replace(/\n/g, "<br>"));
+      statusText.textContent = "يفكّر ويكتب الآن...";
       try {
-        const replyHtml = await processCommand(clean);
-        appendBubble("in", replyHtml);
+        const serverReply = await tryServerCommand(clean);
+        const finalHtml = serverReply !== null ? serverReply : await askAI(clean);
+        appendBubble("in", finalHtml);
       } catch (e) {
-        appendBubble("in", "⚠️ تعذر الاتصال بالسيرفر: " + escapeHtml(e.message));
+        appendBubble("in", "⚠️ حدث خطأ مؤقت: " + escapeHtml(e.message));
       } finally {
-        statusText.textContent = "متصل الآن • 24/7";
+        busy = false;
+        sendBtn.disabled = false;
+        statusText.textContent = "ذكاء اصطناعي + أدوات السيرفر • متصل";
       }
+    }
+
+    function prefill(prefix) {
+      inputEl.value = prefix;
+      inputEl.focus();
+    }
+
+    function clearChat() {
+      uiHistory = [];
+      aiContext = [];
+      try {
+        localStorage.removeItem(UI_KEY);
+        localStorage.removeItem(CTX_KEY);
+      } catch (_) {}
+      messagesEl.innerHTML = "";
+      welcome();
+    }
+
+    function welcome() {
+      appendBubble("in",
+        "أهلاً بك! أنا <b>مساعدك الذكي المتكامل</b> على سيرفرك.<br>" +
+        "اسألني أي سؤال بحرية، اطلب مني برمجة أو كتابة أو ترجمة، أو اكتب <b>ارسم ...</b> لتوليد صورة، كما يمكنك استخدام أوامر سيرفرك مباشرة!"
+      );
     }
 
     function handleSubmit(e) {
       e.preventDefault();
       const val = inputEl.value;
       inputEl.value = "";
+      inputEl.style.height = "42px";
       sendText(val);
     }
 
+    function toggleMic() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        appendBubble("in", "المتصفح الحالي لا يدعم الإدخال الصوتي.");
+        return;
+      }
+      if (recognition) {
+        recognition.stop();
+        return;
+      }
+      recognition = new SR();
+      recognition.lang = "ar-SA";
+      recognition.interimResults = false;
+      micBtn.classList.add("recording");
+      statusText.textContent = "جاري الاستماع...";
+      recognition.onresult = (ev) => {
+        const transcript = ev.results[0][0].transcript;
+        inputEl.value = transcript;
+        sendText(transcript);
+      };
+      recognition.onend = () => {
+        micBtn.classList.remove("recording");
+        statusText.textContent = "ذكاء اصطناعي + أدوات السيرفر • متصل";
+        recognition = null;
+      };
+      recognition.onerror = () => {
+        micBtn.classList.remove("recording");
+        recognition = null;
+      };
+      recognition.start();
+    }
+
+    inputEl.addEventListener("input", () => {
+      inputEl.style.height = "42px";
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + "px";
+    });
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        handleSubmit(e);
+      }
+    });
+
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      if (Array.isArray(saved) && saved.length) {
-        history = saved;
-        renderAll();
+      const savedUI = JSON.parse(localStorage.getItem(UI_KEY) || "[]");
+      const savedCtx = JSON.parse(localStorage.getItem(CTX_KEY) || "[]");
+      if (Array.isArray(savedCtx)) aiContext = savedCtx;
+      if (Array.isArray(savedUI) && savedUI.length) {
+        uiHistory = savedUI;
+        uiHistory.forEach((m) => appendBubble(m.role, m.html, m.time, false));
       } else {
         welcome();
       }
