@@ -21,25 +21,57 @@ const TOOLS = [
   { name: "http_get", description: "Fetch live content from a public HTTPS URL or JSON API.", inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
   { name: "github_repo_info", description: "Inspect a public GitHub repository (metadata or file list) for aabbddoollaa10-svg or any owner/repo.", inputSchema: { type: "object", properties: { owner: { type: "string" }, repo: { type: "string" }, path: { type: "string" } } } },
   { name: "telegram_send_message", description: "Send a Telegram message via Bot API using TELEGRAM_BOT_TOKEN env var or provided bot_token.", inputSchema: { type: "object", properties: { chat_id: { type: "string" }, text: { type: "string" }, bot_token: { type: "string" } }, required: ["chat_id", "text"] } },
-  { name: "text_utility", description: "Perform Base64 encode/decode, word count, JSON pretty-print, or UUID/timestamp generation.", inputSchema: { type: "object", properties: { action: { type: "string", enum: ["base64_encode", "base64_decode", "word_count", "json_format", "uuid", "timestamp"] }, text: { type: "string" } }, required: ["action"] } }
+  { name: "text_utility", description: "Perform Base64 encode/decode, word count, JSON pretty-print, or UUID/timestamp generation.", inputSchema: { type: "object", properties: { action: { type: "string", enum: ["base64_encode", "base64_decode", "word_count", "json_format", "uuid", "timestamp"] }, text: { type: "string" } }, required: ["action"] } },
+  { name: "youtube_list_videos", description: "List uploaded videos from the authenticated YouTube channel.", inputSchema: { type: "object", properties: { max_results: { type: "integer", minimum: 1, maximum: 25, default: 10 } } } },
+  { name: "youtube_update_video", description: "Update metadata or privacy status of an existing YouTube video.", inputSchema: { type: "object", properties: { video_id: { type: "string" }, title: { type: "string" }, description: { type: "string" }, tags: { type: "array", items: { type: "string" } }, category_id: { type: "string" }, privacy_status: { type: "string", enum: ["private", "unlisted", "public"] } }, required: ["video_id"] } },
+  { name: "youtube_upload_from_url", description: "Download a video from a URL and upload it to YouTube via resumable upload.", inputSchema: { type: "object", properties: { video_url: { type: "string" }, title: { type: "string" }, description: { type: "string" }, tags: { type: "array", items: { type: "string" } }, category_id: { type: "string", default: "22" }, privacy_status: { type: "string", enum: ["private", "unlisted", "public"], default: "private" } }, required: ["video_url", "title"] } }
 ];
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
 const ok = (obj) => ({ content: [{ type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj) }], isError: false });
 const err = (msg) => ({ content: [{ type: "text", text: String(msg) }], isError: true });
 
+async function getYouTubeAccessToken() {
+  const clientId = process.env.YT_CLIENT_ID;
+  const clientSecret = process.env.YT_CLIENT_SECRET;
+  const refreshToken = process.env.YT_REFRESH_TOKEN;
+  const missing = [];
+  if (!clientId) missing.push("YT_CLIENT_ID");
+  if (!clientSecret) missing.push("YT_CLIENT_SECRET");
+  if (!refreshToken) missing.push("YT_REFRESH_TOKEN");
+  if (missing.length) {
+    throw new Error(`Missing YouTube environment variable(s): ${missing.join(", ")}`);
+  }
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: "refresh_token"
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    throw new Error(`YouTube OAuth token request failed (${res.status}): ${data.error_description || data.error || res.statusText}`);
+  }
+  return data.access_token;
+}
+
 async function runTool(name, args = {}) {
   try {
     if (name === "get_server_status") {
       return ok({
         status: "online_24x7",
-        version: "2.0.0",
+        version: "2.1.0",
         uptime_seconds: Math.round((Date.now() - START) / 1000),
         tools_count: TOOLS.length,
         items_count: items.length,
         endpoints: { mcp: "/mcp", bot_webhook: "/bot", health: "/health" },
         github_repo: `${GH_OWNER}/${GH_REPO}`,
-        telegram_token_set: Boolean(process.env.TELEGRAM_BOT_TOKEN)
+        telegram_token_set: Boolean(process.env.TELEGRAM_BOT_TOKEN),
+        youtube_configured: Boolean(process.env.YT_REFRESH_TOKEN)
       });
     }
     if (name === "list_items") return ok({ items });
@@ -94,6 +126,147 @@ async function runTool(name, args = {}) {
       if (args.action === "timestamp") return ok({ iso: new Date().toISOString(), unix: Math.floor(Date.now() / 1000) });
       return err("Unknown utility action");
     }
+    if (name === "youtube_list_videos") {
+      const maxResults = Math.min(25, Math.max(1, Number(args.max_results) || 10));
+      const token = await getYouTubeAccessToken();
+      const chRes = await fetch("https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true", {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      const chData = await chRes.json().catch(() => ({}));
+      if (!chRes.ok) {
+        return err(`YouTube channels request failed (${chRes.status}): ${chData?.error?.message || chRes.statusText}`);
+      }
+      const uploadsPlaylistId = chData?.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+      if (!uploadsPlaylistId) {
+        return err("YouTube channel uploads playlist not found.");
+      }
+      const plParams = new URLSearchParams({
+        part: "snippet,status",
+        playlistId: uploadsPlaylistId,
+        maxResults: String(maxResults)
+      });
+      const plRes = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${plParams}`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      const plData = await plRes.json().catch(() => ({}));
+      if (!plRes.ok) {
+        return err(`YouTube playlistItems request failed (${plRes.status}): ${plData?.error?.message || plRes.statusText}`);
+      }
+      const videos = (plData.items || []).map((item) => {
+        const videoId = item.snippet?.resourceId?.videoId || "";
+        return {
+          video_id: videoId,
+          title: item.snippet?.title || "",
+          privacy: item.status?.privacyStatus || "",
+          published_at: item.snippet?.publishedAt || "",
+          url: videoId ? `https://www.youtube.com/watch?v=${videoId}` : ""
+        };
+      });
+      return ok(videos);
+    }
+    if (name === "youtube_update_video") {
+      if (!args.video_id) return err("Missing required parameter: video_id");
+      const videoId = String(args.video_id);
+      const token = await getYouTubeAccessToken();
+      const getParams = new URLSearchParams({ part: "snippet,status", id: videoId });
+      const getRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?${getParams}`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      const getData = await getRes.json().catch(() => ({}));
+      if (!getRes.ok) {
+        return err(`YouTube video fetch failed (${getRes.status}): ${getData?.error?.message || getRes.statusText}`);
+      }
+      const existing = getData?.items?.[0];
+      if (!existing) return err(`YouTube video not found: ${videoId}`);
+      const snippet = {
+        title: args.title !== undefined ? String(args.title) : existing.snippet?.title,
+        description: args.description !== undefined ? String(args.description) : existing.snippet?.description,
+        categoryId: args.category_id !== undefined ? String(args.category_id) : existing.snippet?.categoryId
+      };
+      const mergedTags = args.tags !== undefined ? args.tags.map(String) : existing.snippet?.tags;
+      if (mergedTags !== undefined) snippet.tags = mergedTags;
+      const status = {
+        privacyStatus: args.privacy_status !== undefined ? String(args.privacy_status) : existing.status?.privacyStatus
+      };
+      const putRes = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,status", {
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ id: videoId, snippet, status })
+      });
+      const updated = await putRes.json().catch(() => ({}));
+      if (!putRes.ok) {
+        return err(`YouTube video update failed (${putRes.status}): ${updated?.error?.message || putRes.statusText}`);
+      }
+      const updatedId = updated.id || videoId;
+      return ok({
+        updated: true,
+        video_id: updatedId,
+        title: updated.snippet?.title || snippet.title,
+        privacy: updated.status?.privacyStatus || status.privacyStatus,
+        url: `https://www.youtube.com/watch?v=${updatedId}`
+      });
+    }
+    if (name === "youtube_upload_from_url") {
+      if (!args.video_url) return err("Missing required parameter: video_url");
+      if (!args.title) return err("Missing required parameter: title");
+      const token = await getYouTubeAccessToken();
+      const dlRes = await fetch(args.video_url);
+      if (!dlRes.ok) {
+        return err(`Failed to download video from URL (${dlRes.status}): ${dlRes.statusText}`);
+      }
+      const contentType = (dlRes.headers.get("content-type") || "video/mp4").split(";")[0].trim() || "video/mp4";
+      const videoBuffer = await dlRes.arrayBuffer();
+      if (!videoBuffer.byteLength) return err("Downloaded video is empty.");
+      const metadata = {
+        snippet: {
+          title: String(args.title),
+          description: args.description !== undefined ? String(args.description) : "",
+          categoryId: String(args.category_id || "22"),
+          ...(Array.isArray(args.tags) ? { tags: args.tags.map(String) } : {})
+        },
+        status: {
+          privacyStatus: String(args.privacy_status || "private")
+        }
+      };
+      const initRes = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json; charset=UTF-8",
+          "X-Upload-Content-Length": String(videoBuffer.byteLength),
+          "X-Upload-Content-Type": contentType
+        },
+        body: JSON.stringify(metadata)
+      });
+      if (!initRes.ok) {
+        const errText = await initRes.text().catch(() => initRes.statusText);
+        return err(`YouTube upload session init failed (${initRes.status}): ${errText}`);
+      }
+      const uploadUrl = initRes.headers.get("location");
+      if (!uploadUrl) return err("YouTube upload session did not return a Location header.");
+      const upRes = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: {
+          "Content-Type": contentType,
+          "Content-Length": String(videoBuffer.byteLength)
+        },
+        body: videoBuffer
+      });
+      const uploaded = await upRes.json().catch(() => ({}));
+      if (!upRes.ok || !uploaded.id) {
+        return err(`YouTube video upload failed (${upRes.status}): ${uploaded?.error?.message || upRes.statusText}`);
+      }
+      return ok({
+        uploaded: true,
+        video_id: uploaded.id,
+        title: uploaded.snippet?.title || metadata.snippet.title,
+        privacy: uploaded.status?.privacyStatus || metadata.status.privacyStatus,
+        url: `https://www.youtube.com/watch?v=${uploaded.id}`
+      });
+    }
     return err(`Unknown tool: ${name}`);
   } catch (e) {
     return err(`Tool error: ${e.message}`);
@@ -104,15 +277,15 @@ export default async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const url = new URL(req.url);
   if (req.method === "GET") {
-    if (url.pathname.endsWith("/health")) return json({ status: "ok", mcp: "enabled", version: "2.0.0", tools_count: TOOLS.length });
-    return json({ protocol: "MCP Streamable HTTP (JSON-RPC 2.0)", version: "2.0.0", endpoint: "/mcp", bot_webhook: "/bot", tools_count: TOOLS.length, tools: TOOLS.map(t => t.name) });
+    if (url.pathname.endsWith("/health")) return json({ status: "ok", mcp: "enabled", version: "2.1.0", tools_count: TOOLS.length });
+    return json({ protocol: "MCP Streamable HTTP (JSON-RPC 2.0)", version: "2.1.0", endpoint: "/mcp", bot_webhook: "/bot", tools_count: TOOLS.length, tools: TOOLS.map(t => t.name) });
   }
   if (req.method === "POST") {
     const body = await req.json().catch(() => null);
     if (!body) return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
     const { id = null, method = "", params = {} } = body;
     if (method === "notifications/initialized") return new Response(null, { status: 202, headers: CORS });
-    if (method === "initialize") return json({ jsonrpc: "2.0", id, result: { protocolVersion: "2025-03-26", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "chatgpt-mcp-server", version: "2.0.0" } } });
+    if (method === "initialize") return json({ jsonrpc: "2.0", id, result: { protocolVersion: "2025-03-26", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "chatgpt-mcp-server", version: "2.1.0" } } });
     if (method === "ping") return json({ jsonrpc: "2.0", id, result: {} });
     if (method === "tools/list") return json({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
     if (method === "tools/call") return json({ jsonrpc: "2.0", id, result: await runTool(params.name, params.arguments) });
