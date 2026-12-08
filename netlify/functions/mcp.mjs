@@ -38,29 +38,26 @@ function computeNextId(list, storedNextId) {
 }
 
 async function readPersistentState(store) {
-  let [itemsEntry, nextIdEntry] = await Promise.all([
-    store.getWithMetadata(ITEMS_KEY, { type: "json" }),
-    store.getWithMetadata(NEXT_ID_KEY, { type: "json" })
+  let [itemsData, nextIdData] = await Promise.all([
+    store.get(ITEMS_KEY, { type: "json" }),
+    store.get(NEXT_ID_KEY, { type: "json" })
   ]);
 
-  if (!itemsEntry || !Array.isArray(itemsEntry.data)) {
+  if (!Array.isArray(itemsData)) {
     const initialItems = createDefaultItems();
-    await store.setJSON(ITEMS_KEY, initialItems, { onlyIfNew: true });
-    await store.setJSON(NEXT_ID_KEY, 2, { onlyIfNew: true });
-    [itemsEntry, nextIdEntry] = await Promise.all([
-      store.getWithMetadata(ITEMS_KEY, { type: "json" }),
-      store.getWithMetadata(NEXT_ID_KEY, { type: "json" })
+    await Promise.all([
+      store.setJSON(ITEMS_KEY, initialItems),
+      store.setJSON(NEXT_ID_KEY, 2)
     ]);
+    itemsData = initialItems;
+    nextIdData = 2;
   }
 
-  const currentItems = Array.isArray(itemsEntry?.data) ? itemsEntry.data : createDefaultItems();
-  const currentNextId = computeNextId(currentItems, nextIdEntry?.data);
+  const currentNextId = computeNextId(itemsData, nextIdData);
 
   return {
-    items: currentItems,
+    items: itemsData,
     nextId: currentNextId,
-    itemsEtag: itemsEntry?.etag || null,
-    nextIdEtag: nextIdEntry?.etag || null,
     storage: "netlify-blobs",
     persistent: true
   };
@@ -92,38 +89,22 @@ async function addStoredItem(title, content) {
   const store = getBlobStore();
   if (store) {
     try {
-      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-        const state = await readPersistentState(store);
-        const assignedId = state.nextId;
-        const nextCounter = assignedId + 1;
-
-        const idWrite = await store.setJSON(
-          NEXT_ID_KEY,
-          nextCounter,
-          state.nextIdEtag ? { onlyIfMatch: state.nextIdEtag } : { onlyIfNew: true }
-        );
-        if (!idWrite?.modified) continue;
-
-        const item = {
-          id: assignedId,
-          title: String(title || ""),
-          content: String(content || ""),
-          created_at: new Date().toISOString()
-        };
-
-        const updatedItems = [item, ...state.items];
-        const itemsWrite = await store.setJSON(
-          ITEMS_KEY,
-          updatedItems,
-          state.itemsEtag ? { onlyIfMatch: state.itemsEtag } : { onlyIfNew: true }
-        );
-        if (itemsWrite?.modified) {
-          return item;
-        }
-      }
-      throw new Error("Concurrent write conflict while saving item to Netlify Blobs.");
-    } catch (e) {
-      if (e.message && e.message.includes("Concurrent write conflict")) throw e;
+      const state = await readPersistentState(store);
+      const assignedId = state.nextId;
+      const nextCounter = assignedId + 1;
+      const item = {
+        id: assignedId,
+        title: String(title || ""),
+        content: String(content || ""),
+        created_at: new Date().toISOString()
+      };
+      const updatedItems = [item, ...state.items];
+      await Promise.all([
+        store.setJSON(ITEMS_KEY, updatedItems),
+        store.setJSON(NEXT_ID_KEY, nextCounter)
+      ]);
+      return item;
+    } catch {
       // Fall through to in-memory fallback only if Blobs runtime is unavailable
     }
   }
@@ -142,25 +123,15 @@ async function deleteStoredItem(id) {
   const store = getBlobStore();
   if (store) {
     try {
-      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-        const state = await readPersistentState(store);
-        const before = state.items.length;
-        const filtered = state.items.filter((i) => i.id !== id);
-        if (filtered.length === before) {
-          return { deleted: false, id };
-        }
-        const itemsWrite = await store.setJSON(
-          ITEMS_KEY,
-          filtered,
-          state.itemsEtag ? { onlyIfMatch: state.itemsEtag } : undefined
-        );
-        if (itemsWrite?.modified) {
-          return { deleted: true, id };
-        }
+      const state = await readPersistentState(store);
+      const before = state.items.length;
+      const filtered = state.items.filter((i) => i.id !== id);
+      if (filtered.length === before) {
+        return { deleted: false, id };
       }
-      throw new Error("Concurrent write conflict while deleting item from Netlify Blobs.");
-    } catch (e) {
-      if (e.message && e.message.includes("Concurrent write conflict")) throw e;
+      await store.setJSON(ITEMS_KEY, filtered);
+      return { deleted: true, id };
+    } catch {
       // Fall through to in-memory fallback only if Blobs runtime is unavailable
     }
   }
@@ -169,6 +140,7 @@ async function deleteStoredItem(id) {
   fallbackItems = fallbackItems.filter((i) => i.id !== id);
   return { deleted: fallbackItems.length < before, id };
 }
+
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
