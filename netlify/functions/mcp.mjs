@@ -1,9 +1,174 @@
+import { getStore } from "@netlify/blobs";
+
 const START = Date.now();
 const GH_OWNER = "aabbddoollaa10-svg";
 const GH_REPO = "chatgpt-mcp-server";
+const STORE_NAME = "mcp-memory";
+const ITEMS_KEY = "items";
+const NEXT_ID_KEY = "nextId";
+const MAX_RETRIES = 5;
 
-let items = [{ id: 1, title: "سيرفر MCP المتكامل", content: "جاهز بـ 10 أدوات وربط GitHub وTelegram وWebhook ولوحة تحكم تفاعلية", created_at: new Date().toISOString() }];
-let nextId = 2;
+const createDefaultItems = () => [
+  {
+    id: 1,
+    title: "سيرفر MCP المتكامل",
+    content: "جاهز بـ 10 أدوات وربط GitHub وTelegram وWebhook ولوحة تحكم تفاعلية",
+    created_at: new Date().toISOString()
+  }
+];
+
+// Fallback in-memory storage (used ONLY when Netlify Blobs environment is unavailable)
+let fallbackItems = createDefaultItems();
+let fallbackNextId = 2;
+
+function getBlobStore() {
+  try {
+    return getStore({ name: STORE_NAME, consistency: "strong" });
+  } catch {
+    return null;
+  }
+}
+
+function computeNextId(list, storedNextId) {
+  const maxId = Array.isArray(list)
+    ? list.reduce((max, item) => Math.max(max, Number(item?.id) || 0), 0)
+    : 0;
+  const parsed = Number(storedNextId);
+  return Math.max(Number.isFinite(parsed) && parsed > 0 ? parsed : 1, maxId + 1);
+}
+
+async function readPersistentState(store) {
+  let [itemsEntry, nextIdEntry] = await Promise.all([
+    store.getWithMetadata(ITEMS_KEY, { type: "json" }),
+    store.getWithMetadata(NEXT_ID_KEY, { type: "json" })
+  ]);
+
+  if (!itemsEntry || !Array.isArray(itemsEntry.data)) {
+    const initialItems = createDefaultItems();
+    await store.setJSON(ITEMS_KEY, initialItems, { onlyIfNew: true });
+    await store.setJSON(NEXT_ID_KEY, 2, { onlyIfNew: true });
+    [itemsEntry, nextIdEntry] = await Promise.all([
+      store.getWithMetadata(ITEMS_KEY, { type: "json" }),
+      store.getWithMetadata(NEXT_ID_KEY, { type: "json" })
+    ]);
+  }
+
+  const currentItems = Array.isArray(itemsEntry?.data) ? itemsEntry.data : createDefaultItems();
+  const currentNextId = computeNextId(currentItems, nextIdEntry?.data);
+
+  return {
+    items: currentItems,
+    nextId: currentNextId,
+    itemsEtag: itemsEntry?.etag || null,
+    nextIdEtag: nextIdEntry?.etag || null,
+    storage: "netlify-blobs",
+    persistent: true
+  };
+}
+
+async function readStorage() {
+  const store = getBlobStore();
+  if (!store) {
+    return {
+      items: fallbackItems,
+      nextId: fallbackNextId,
+      storage: "in-memory-fallback",
+      persistent: false
+    };
+  }
+  try {
+    return await readPersistentState(store);
+  } catch {
+    return {
+      items: fallbackItems,
+      nextId: fallbackNextId,
+      storage: "in-memory-fallback",
+      persistent: false
+    };
+  }
+}
+
+async function addStoredItem(title, content) {
+  const store = getBlobStore();
+  if (store) {
+    try {
+      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+        const state = await readPersistentState(store);
+        const assignedId = state.nextId;
+        const nextCounter = assignedId + 1;
+
+        const idWrite = await store.setJSON(
+          NEXT_ID_KEY,
+          nextCounter,
+          state.nextIdEtag ? { onlyIfMatch: state.nextIdEtag } : { onlyIfNew: true }
+        );
+        if (!idWrite?.modified) continue;
+
+        const item = {
+          id: assignedId,
+          title: String(title || ""),
+          content: String(content || ""),
+          created_at: new Date().toISOString()
+        };
+
+        const updatedItems = [item, ...state.items];
+        const itemsWrite = await store.setJSON(
+          ITEMS_KEY,
+          updatedItems,
+          state.itemsEtag ? { onlyIfMatch: state.itemsEtag } : { onlyIfNew: true }
+        );
+        if (itemsWrite?.modified) {
+          return item;
+        }
+      }
+      throw new Error("Concurrent write conflict while saving item to Netlify Blobs.");
+    } catch (e) {
+      if (e.message && e.message.includes("Concurrent write conflict")) throw e;
+      // Fall through to in-memory fallback only if Blobs runtime is unavailable
+    }
+  }
+
+  const item = {
+    id: fallbackNextId++,
+    title: String(title || ""),
+    content: String(content || ""),
+    created_at: new Date().toISOString()
+  };
+  fallbackItems.unshift(item);
+  return item;
+}
+
+async function deleteStoredItem(id) {
+  const store = getBlobStore();
+  if (store) {
+    try {
+      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+        const state = await readPersistentState(store);
+        const before = state.items.length;
+        const filtered = state.items.filter((i) => i.id !== id);
+        if (filtered.length === before) {
+          return { deleted: false, id };
+        }
+        const itemsWrite = await store.setJSON(
+          ITEMS_KEY,
+          filtered,
+          state.itemsEtag ? { onlyIfMatch: state.itemsEtag } : undefined
+        );
+        if (itemsWrite?.modified) {
+          return { deleted: true, id };
+        }
+      }
+      throw new Error("Concurrent write conflict while deleting item from Netlify Blobs.");
+    } catch (e) {
+      if (e.message && e.message.includes("Concurrent write conflict")) throw e;
+      // Fall through to in-memory fallback only if Blobs runtime is unavailable
+    }
+  }
+
+  const before = fallbackItems.length;
+  fallbackItems = fallbackItems.filter((i) => i.id !== id);
+  return { deleted: fallbackItems.length < before, id };
+}
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -62,37 +227,43 @@ async function getYouTubeAccessToken() {
 async function runTool(name, args = {}) {
   try {
     if (name === "get_server_status") {
+      const state = await readStorage();
       return ok({
         status: "online_24x7",
         version: "2.1.0",
         uptime_seconds: Math.round((Date.now() - START) / 1000),
         tools_count: TOOLS.length,
-        items_count: items.length,
+        items_count: state.items.length,
+        storage: state.storage,
+        storage_persistent: state.persistent,
         endpoints: { mcp: "/mcp", bot_webhook: "/bot", health: "/health" },
         github_repo: `${GH_OWNER}/${GH_REPO}`,
         telegram_token_set: Boolean(process.env.TELEGRAM_BOT_TOKEN),
         youtube_configured: Boolean(process.env.YT_REFRESH_TOKEN)
       });
     }
-    if (name === "list_items") return ok({ items });
+    if (name === "list_items") {
+      const state = await readStorage();
+      return ok({ items: state.items });
+    }
     if (name === "add_item") {
-      const item = { id: nextId++, title: String(args.title || ""), content: String(args.content || ""), created_at: new Date().toISOString() };
-      items.unshift(item);
+      const item = await addStoredItem(args.title, args.content);
       return ok(item);
     }
     if (name === "delete_item") {
       const id = Number(args.item_id);
-      const before = items.length;
-      items = items.filter((i) => i.id !== id);
-      return ok({ deleted: items.length < before, id });
+      const result = await deleteStoredItem(id);
+      return ok(result);
     }
     if (name === "search") {
+      const state = await readStorage();
       const q = String(args.query || "").toLowerCase();
-      const results = items.filter((i) => i.title.toLowerCase().includes(q) || i.content.toLowerCase().includes(q)).map((i) => ({ id: String(i.id), title: i.title, text: i.content, url: `/api/items/${i.id}` }));
+      const results = state.items.filter((i) => i.title.toLowerCase().includes(q) || i.content.toLowerCase().includes(q)).map((i) => ({ id: String(i.id), title: i.title, text: i.content, url: `/api/items/${i.id}` }));
       return ok({ results });
     }
     if (name === "fetch") {
-      const item = items.find((i) => String(i.id) === String(args.id));
+      const state = await readStorage();
+      const item = state.items.find((i) => String(i.id) === String(args.id));
       return item ? ok({ id: String(item.id), title: item.title, text: item.content }) : err("Item not found");
     }
     if (name === "http_get") {
